@@ -50,7 +50,12 @@ function duplicateVerdict_(sourceId,groupId){
 }
 
 function runDuplicateCheckSafely_(deadline){
- try{if(duplicateCheckEnabled_())processDuplicateCheck_(deadline);}
+ try{
+  if(!duplicateCheckEnabled_())return;
+  // Once after this check is first deployed: rebuild, so listings already live are checked too (backfill).
+  withDataLock_(function(){const p=PropertiesService.getScriptProperties();if(!p.getProperty('DUPLICATE_BACKFILL_V1')){p.setProperty('DUPLICATE_BACKFILL_V1',new Date().toISOString());markPipelineDirty_();}});
+  processDuplicateCheck_(deadline);
+ }
  catch(e){console.warn('Duplicate check skipped: '+e.message);}
 }
 function processDuplicateCheck_(deadline){
