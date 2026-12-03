@@ -48,7 +48,8 @@ function processInbox() {
       else withDataLock_(function () { if (PropertiesService.getScriptProperties().getProperty('PIPELINE_DIRTY') === '1') refreshEventViews_(); });
     }
     if (Date.now() - startedAt < 220000 && !reviewActive_()) processCompanions_(startedAt + 260000);
-    // Audience check (watch only, see Audience.gs) runs last, and only once every new screenshot is extracted.
+    // Duplicate check, then audience check (Duplicates.gs, Audience.gs): only once every new screenshot is extracted.
+    if (handled >= pending.length && Date.now() - startedAt < 240000 && !reviewActive_()) runDuplicateCheckSafely_(startedAt + 290000);
     if (handled >= pending.length && Date.now() - startedAt < 240000 && !reviewActive_()) runAudienceCheckSafely_(startedAt + 290000);
     console.log('Inbox checked ' + handled + ' screenshots.');
   });

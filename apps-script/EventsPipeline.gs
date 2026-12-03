@@ -185,6 +185,20 @@ function refreshEventViews_() {
       updateMeta_(sh,s._row,{group_id:gid,match_status:'auto',review_reason:'',suggested_group_id:''});
       s.group_id=gid;s.match_status='auto';s.review_reason='';s.suggested_group_id='';
     }
+    // Duplicate check (Duplicates.gs): apply only confident Gemini answers to suggestions I have not decided.
+    const dupe=duplicateDecision_(s);
+    const dupeTarget=byId[String(s.suggested_group_id)]||(groups[String(s.suggested_group_id)]||[])[0];
+    // A different date is never merged quietly: the listing would keep the old date. That stays a Review choice.
+    if(dupe&&dupe.action==='merge'&&dupeTarget&&dateKey_(dupeTarget.start_date)===dateKey_(s.start_date)){
+      gid=String(s.suggested_group_id);
+      updateMeta_(sh,s._row,{group_id:gid,match_status:'companion',review_reason:'',suggested_group_id:''});
+      s.group_id=gid;s.match_status='companion';s.review_reason='';s.suggested_group_id='';
+    }else if(dupe&&dupe.action==='separate'){
+      updateMeta_(sh,s._row,{review_reason:'',suggested_group_id:''});s.review_reason='';s.suggested_group_id='';
+    }else if(dupe&&(dupe.action==='note'||dupe.action==='merge')&&blank_(s.review_reason).indexOf('Gemini (')<0){
+      const note=truncate_((blank_(s.review_reason)?s.review_reason+' · ':'')+dupe.note,500);
+      updateMeta_(sh,s._row,{review_reason:note});s.review_reason=note;
+    }
     if(!gid){
       // A new screenshot of an already excluded event should not reappear.
       // Only a confident same-date/venue match is suppressed; loose similarities remain reviewable.
@@ -206,9 +220,15 @@ function refreshEventViews_() {
         .filter(function(x){return x.match.type!=='none';}).sort(function(a,b){return b.match.score-a.match.score;});
       const best=candidates[0];
       if(best && best.match.type==='merge') gid=best.gid;
-      else {gid='E_'+String(s.id);if(best){suggestion=best.gid;why=best.match.reason;}}
+      else {gid='E_'+String(s.id);if(best){suggestion=best.gid;why=best.match.reason;}
+        else {const dup=duplicateGroupFor_(s,groups,byId);if(dup){suggestion=dup;why=DUPES.REASON;}}}
       updateMeta_(sh,s._row,{group_id:gid,match_status:best&&best.match.type==='merge'?'auto':'new',review_reason:why,suggested_group_id:suggestion});
       s.group_id=gid;s.review_reason=why;s.suggested_group_id=suggestion;s.match_status=best&&best.match.type==='merge'?'auto':'new';
+    }
+    else if(s.match_status==='new'&&!s.suggested_group_id&&gid==='E_'+String(s.id)&&!groups[gid]&&!(byId[gid]&&approvalApplies_(byId[gid],'event'))){
+      // Listings already live before the duplicate check: a newer copy of an earlier listing waits in Review.
+      const dup=duplicateGroupFor_(s,groups,byId);
+      if(dup){updateMeta_(sh,s._row,{review_reason:DUPES.REASON,suggested_group_id:dup});s.review_reason=DUPES.REASON;s.suggested_group_id=dup;}
     }
     if(!groups[gid])groups[gid]=[];
     groups[gid].push(s);

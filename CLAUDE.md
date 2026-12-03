@@ -51,6 +51,7 @@ Flow: phone screenshot -> Google Drive inbox -> Apps Script + Gemini -> Google S
 **Gemini and AI**
 - `apps-script/Gemini.gs`: the extraction prompt, JSON schema, and the shared Gemini request with backoff on 408/429/5xx.
 - `apps-script/Audience.gs`: audience check, watch only. A text-only Gemini call judges live listings (Islamabad/Rawalpindi, trip from here, not local; kind; why_useful) into the Audience Check tab. Changes no listing yet. Off with Script Property `AUDIENCE_CHECK = off`.
+- `apps-script/Duplicates.gs`: duplicate check by meaning. A same-date, same-venue rule holds a newer possible copy in Review; a text-only Gemini call (Duplicate Check tab) says same event, more details, reschedule, conflict or different; the rebuild merges or releases only confident answers. Off with Script Property `DUPLICATE_CHECK = off`.
 - `apps-script/Companions.gs`: decides whether two screenshots are the same event or place; also links carousel slides automatically by posting account + caption opening (`carouselSlideGroup_`).
 - `apps-script/Screenshots.gs`: groups consecutive screenshots (not called by `processInbox` today).
 - `apps-script/Research.gs`: on-demand Google Search lookup for missing details. Probably does not work on a free key; untested.
@@ -59,7 +60,7 @@ Flow: phone screenshot -> Google Drive inbox -> Apps Script + Gemini -> Google S
 - `apps-script/Sharing.gs`: crop suggestion prompt, crop storage, legacy publishing, WhatsApp captions.
 
 **Matching and cleanup**
-- `apps-script/Matching.gs`: duplicate, update and reschedule rules.
+- `apps-script/Matching.gs`: duplicate, update and reschedule rules (title-based; looser same-date/venue copies are caught by `Duplicates.gs`).
 - `apps-script/Normalize.gs`: date, time (strict 24-hour `HH:MM`) and phone cleanup.
 - `apps-script/Utils.gs`: small helpers and "processed file" flags.
 
@@ -87,7 +88,7 @@ Flow: phone screenshot -> Google Drive inbox -> Apps Script + Gemini -> Google S
 - `src/Noticeboard.tsx`, `main.tsx`, `render.tsx`, `location.ts`: the React page. `docs/` is the published site (generated), plus `docs/SETUP.md` and `docs/EVENT_SCHEMA.md`.
 
 **Tests** (all currently pass)
-- `tests/*.cjs`: Apps Script logic, using a fake Google environment in `tests/harness.cjs`. Run each with `node tests/<name>.cjs`. `tests/suggestions.cjs` covers the website suggestions; `tests/audience.cjs` the audience check.
+- `tests/*.cjs`: Apps Script logic, using a fake Google environment in `tests/harness.cjs`. Run each with `node tests/<name>.cjs`. `tests/suggestions.cjs` covers the website suggestions; `tests/audience.cjs` the audience check; `tests/duplicates.cjs` the duplicate check.
 - `scripts/*.test.mjs`: export, poster-cache, site, event-phase, Instagram-link, WhatsApp-contact and review-page checks (`review-page.test.mjs` fails if `review/index.html` is out of date). `npm test` runs `scripts/site.test.mjs`, `scripts/event-phase.test.mjs`, `scripts/instagram-links.test.mjs` and `scripts/whatsapp-contact.test.mjs`.
 
 **Other**
