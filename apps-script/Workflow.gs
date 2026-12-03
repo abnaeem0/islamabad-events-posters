@@ -80,7 +80,7 @@ function recordGeminiUsage_(payload, code) {
   try {
     withDataLock_(function () {
       const schema = payload.generationConfig && payload.generationConfig.responseSchema, fields = schema && schema.properties || {};
-      const purpose = fields.events ? 'extraction' : fields.relation ? 'companion_check' : fields.box ? 'legacy_crop' : fields.groups ? 'legacy_grouping' : payload.tools ? 'research_search' : fields.suggestions ? 'research_format' : 'other';
+      const purpose = fields.events ? 'extraction' : fields.judgments ? 'audience_check' : fields.relation ? 'companion_check' : fields.box ? 'legacy_crop' : fields.groups ? 'legacy_grouping' : payload.tools ? 'research_search' : fields.suggestions ? 'research_format' : 'other';
       const props = PropertiesService.getScriptProperties(), day = Utilities.formatDate(new Date(), 'Asia/Karachi', 'yyyy-MM-dd');
       let usage = {}; try { usage = JSON.parse(props.getProperty('GEMINI_CALL_COUNTS') || '{}'); } catch (e) {}
       if (usage.day !== day) usage = {day:day,total:0,failed:0,purposes:{}};
