@@ -42,7 +42,7 @@ export async function buildExport(manifest,getImage,verify,output='docs',prepare
  if(!manifest||!Array.isArray(manifest.items)||manifest.items.length>10000||typeof manifest.version!=='string')throw new Error('Invalid manifest');
  const stage=output+'-staging';await rm(stage,{recursive:true,force:true});await mkdir(stage+'/posters',{recursive:true});await mkdir(stage+'/assets',{recursive:true});await mkdir(stage+'/data',{recursive:true});
  for(const file of ['styles.css','assets/app.js'])await copyFile(output+'/'+file,stage+'/'+file);
- const cache=new Map(),fields=['publication_hash','id','kind','title','start_date','end_date','start_time','end_time','venue','address','area','organizer','price','contact','registration_url','description','categories','age_info','source_account','credited_accounts','place_type','last_checked','published_at','location_note','valid_until','expiry_mode'];
+ const cache=new Map(),fields=['publication_hash','id','kind','title','start_date','end_date','start_time','end_time','venue','address','area','organizer','price','contact','registration_url','description','categories','age_info','source_account','credited_accounts','place_type','last_checked','published_at','location_note','valid_until','expiry_mode','needs'];
  const items=[],skipped=[];
  // Sequential source downloads avoid concurrent Apps Script/Drive quota pressure.
  for(const entry of manifest.items){
@@ -50,6 +50,8 @@ export async function buildExport(manifest,getImage,verify,output='docs',prepare
   const item={};for(const field of fields)item[field]=typeof entry.item[field]==='string'?entry.item[field]:'';
   if(!/^(event|place):[A-Za-z0-9_-]{1,180}$/.test(item.id)||!item.id.startsWith(item.kind+':')||!item.title)throw new Error('Invalid listing');
   if(!/^https?:\/\//i.test(item.registration_url))item.registration_url='';
+  // "Help us complete" listings: only these values; anything else is an ordinary listing.
+  if(!/^(date|venue|date,venue)$/.test(item.needs)||item.kind!=='event')item.needs='';
   const posters=[];
   try{
   for(const image of entry.images){

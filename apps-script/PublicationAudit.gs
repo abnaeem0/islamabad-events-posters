@@ -45,9 +45,10 @@ function updatePublicationAuditLocked_(feed,now){
   const old=oldRows.find(q=>String(q.listing_id)===id),hash=githubPublicationHash_(r,x.kind),crop=cropRow_(String(r.original_image_file_id));
   const first=old&&old.input_hash===hash&&old.first_pending_at?new Date(old.first_pending_at).getTime():now;
   let state='pending',reason='',human=false;
-  const review=reviews.find(q=>String(q.group_id)===gid||String(q.suggested_group_id)===gid),problem=publicationProblem_(r,x.kind),published=live.get(id);
+  const review=reviews.find(q=>String(q.group_id)===gid||(String(q.suggested_group_id)===gid&&String(q.issue||'').indexOf(DUPES.REASON)!==0)),problem=publicationProblem_(r,x.kind),published=live.get(id);
   if(review){state='blocked';reason='Resolve the existing event review: '+review.issue;human=true;}
   else if(problem){state='blocked';reason=problem;human=true;}
+  else if(!audienceAllows_(r,x.kind)){reason='Waiting for the audience check (at most 12 hours), or moved to Research.';}
   else if(crop&& !['ready','skip'].includes(crop.crop_status)){state='needs_crop';reason='Check the main poster crop: '+String(crop.crop_reason||'uncertain image selection');human=true;}
   else if(!crop){reason='Main poster image has not been prepared. It will retry automatically.';if(now-first>=PUBLICATION_AUDIT.WAIT_MS){state='stuck';reason='Main poster image has not been prepared for at least 3 hours. Open Fix poster crop, or check Gemini availability/daily limits.';human=true;}}
   else if(published&&published.publication_hash===hash){state='live';reason='Current details and crop are on the website.';}

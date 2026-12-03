@@ -14,11 +14,13 @@ function githubManifest_(){
   const blocked=new Set(raw.filter(r=>r.status===CONFIG.STATUS.REJECTED||['research','trash','not_local','place'].includes(r.match_status)).map(r=>String(r.group_id)));
   const reviews=vrRows_(PIPE.REVIEW).filter(r=>!isPublicationReviewRow_(r));reviews.forEach(r=>{blocked.add(String(r.group_id));if(r.suggested_group_id)blocked.add(String(r.suggested_group_id));});
   visualEventRows_().filter(r=>isPast_(r)&&!blocked.has(String(r.group_id))&&!publicationProblem_(r,'event')).forEach(r=>{if(!seen.has('event:'+r.group_id))all.push({record:r,kind:'event'});});
+  // Events missing only a date or venue go to the site's "Help us complete" section (NeedsDetails.gs).
+  needsDetailsRecords_().forEach(x=>{if(!seen.has('event:'+x.record.group_id)){seen.add('event:'+x.record.group_id);all.push({record:x.record,kind:'event',needs:x.needs});}});
   const items=[];let held=0;
   all.forEach(x=>{
    const main=cropRow_(String(x.record.original_image_file_id));if(!main||!['ready','skip'].includes(main.crop_status)){held++;return;}
    const images=sourcesForGroup_(x.record.group_id,x.record.original_image_file_id).map(image=>{const crop=cropRow_(image.fileId);return crop&&crop.crop_status==='ready'?{fileId:image.fileId,crop:publicCropBox_(crop)}:null;}).filter(Boolean).slice(0,50);
-   const item=publicListing_(x.record,x.kind);item.credited_accounts=(credited[String(x.record.group_id)]||[]).slice(0,6).join(', ');item.publication_hash=githubPublicationHash_(x.record,x.kind);item.published_at=vrString_(x.record.updated_at||x.record.saved_at||x.record.processed_at,'updated_at')||new Date().toISOString();items.push({item: item,images:images});
+   const item=publicListing_(x.record,x.kind);item.credited_accounts=(credited[String(x.record.group_id)]||[]).slice(0,6).join(', ');item.needs=x.needs||'';item.publication_hash=githubPublicationHash_(x.record,x.kind);item.published_at=vrString_(x.record.updated_at||x.record.saved_at||x.record.processed_at,'updated_at')||new Date().toISOString();items.push({item: item,images:images});
   });
   // Tickets and derived timestamps must not destabilize the snapshot version.
   const version=digestKey_(JSON.stringify(items.map(x=>({item:Object.assign({},x.item,{published_at:'',last_checked:''}),images:x.images}))));
