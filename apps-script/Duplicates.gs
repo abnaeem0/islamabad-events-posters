@@ -17,6 +17,8 @@ const DUPES={TAB:'Duplicate Check',VERSION:'dupes-v1',DAILY_CALLS:20,CALLS_PER_R
  RELATIONS:['same_event','more_details','reschedule','conflict','different'],
  HEADERS:['pair_id','source_id','suggested_group_id','incoming_title','existing_title','relation','confidence','reason','new_date','judged_at','prompt_version']};
 
+/** Not yet decided by me or merged: older rows can have an empty match_status. */
+function duplicateUndecided_(r){return ['new',''].includes(String(r.match_status||''));}
 function duplicateCheckEnabled_(){return String(PropertiesService.getScriptProperties().getProperty('DUPLICATE_CHECK')||'').toLowerCase()!=='off';}
 function duplicateVenueKey_(x){return wordKey_(x).replace(/\bcentre\b/g,'center').replace(/\btheatre\b/g,'theater').replace(/\s+/g,'');}
 
@@ -76,7 +78,7 @@ function duplicateBatch_(){
  const texts={};readOptionalRows_(TEXT_ARCHIVE.TAB).forEach(r=>{const id=String(r.image_file_id||'');if(id&&!texts[id])texts[id]=String(r.visible_text||'');});
  const view=r=>({title:blank_(r.title),start_date:dateKey_(r.start_date)||'',start_time:timeKey_(r.start_time)||'',end_date:dateKey_(r.end_date)||'',venue:blank_(r.venue),address:blank_(r.address),
   organizer:blank_(r.organizer),price:blank_(r.price),description:truncate_(blank_(r.description),500),poster_text:truncate_(texts[String(r.original_image_file_id||'')]||'',DUPES.TEXT_CHARS)});
- return raw.filter(r=>r.id&&r.suggested_group_id&&r.match_status==='new'&&r.status!==CONFIG.STATUS.ERROR&&r.status!==CONFIG.STATUS.REJECTED&&!isPast_(r)&&listings[String(r.suggested_group_id)]&&!done.has(duplicatePairId_(r.id,r.suggested_group_id)))
+ return raw.filter(r=>r.id&&r.suggested_group_id&&duplicateUndecided_(r)&&r.status!==CONFIG.STATUS.ERROR&&r.status!==CONFIG.STATUS.REJECTED&&!isPast_(r)&&listings[String(r.suggested_group_id)]&&!done.has(duplicatePairId_(r.id,r.suggested_group_id)))
   .slice(0,DUPES.BATCH)
   .map(r=>({pair_id:duplicatePairId_(r.id,r.suggested_group_id),source_id:String(r.id),suggested_group_id:String(r.suggested_group_id),incoming:view(r),existing:view(listings[String(r.suggested_group_id)])}));
 }
@@ -132,11 +134,33 @@ function saveDuplicateAnswers_(batch,answers){
  * Returns {action:'merge'|'separate'|'note', note} or null.
  */
 function duplicateDecision_(source){
- if(!duplicateCheckEnabled_()||!source.suggested_group_id||source.match_status!=='new')return null;
+ if(!duplicateCheckEnabled_()||!source.suggested_group_id||!duplicateUndecided_(source))return null;
  const v=duplicateVerdict_(source.id,source.suggested_group_id);if(!v)return null;
  const label={same_event:'same event',more_details:'same event with more details',reschedule:'reschedule'+(v.new_date?' to '+v.new_date:''),conflict:'conflicting details',different:'different event'}[v.relation];
  const note='Gemini ('+v.confidence+'): '+label+' — '+v.reason;
  if(v.confidence==='high'&&(v.relation==='same_event'||v.relation==='more_details'))return {action:'merge',note:note};
  if(v.confidence==='high'&&v.relation==='different')return {action:'separate'};
  return {action:'note',note:note};
+}
+
+/**
+ * Menu: Events -> Run duplicate & audience checks now. Rebuilds, judges pending duplicate pairs and unjudged
+ * listings (same daily caps), rebuilds again so confident answers apply, and says what is left.
+ */
+function runChecksNow(){
+ const result=withJobLease_('inbox',function(){
+  const end=Date.now()+300000;
+  withDataLock_(refreshEventViews_);
+  if(duplicateCheckEnabled_())processDuplicateCheck_(end);
+  withDataLock_(refreshEventViews_);
+  if(audienceCheckEnabled_())processAudienceCheck_(end);
+  return withDataLock_(function(){
+   const pairs=duplicateBatch_().length,listings=audienceBatch_().length;
+   return 'Checks done. Still to judge: '+pairs+(pairs>=DUPES.BATCH?'+':'')+' duplicate pairs, '+listings+(listings>=AUDIENCE.BATCH?'+':'')+' listings (daily limits: '+DUPES.DAILY_CALLS+' and '+AUDIENCE.DAILY_CALLS+' calls). The 5-minute run continues the rest.';
+  });
+ });
+ const text=result&&result.skipped?'The inbox run is busy. Try again in a few minutes.':String(result);
+ console.log(text);
+ try{SpreadsheetApp.getActiveSpreadsheet().toast(text,'Events',10);}catch(e){}
+ return text;
 }

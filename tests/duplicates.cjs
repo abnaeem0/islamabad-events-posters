@@ -64,3 +64,12 @@ context.geminiRequest_=()=>{throw new Error('Gemini output could not be parsed a
 h.props.set('DUPLICATE_USAGE',JSON.stringify({day:run("Utilities.formatDate(new Date(),'Asia/Karachi','yyyy-MM-dd')"),count:20}));
 let capped=0;context.geminiRequest_=()=>{capped++;return {text:'{"pairs":[]}'}};run('runDuplicateCheckSafely_(Date.now()+200000)');assert.equal(capped,0);
 console.log('PASS: duplicate rule catches the live pairs, holds only the newer copy, merges/releases on confident answers, notes the rest, backfills, fails safely.');
+// Older rows with an empty match_status count as undecided; runChecksNow works end to end.
+{const g=upload({title:'Kehkashan Mission Control Center',start_date:'2099-12-12',venue:'Pak-China Friendship Centre'});
+ const k=upload({title:'Kehkshan: Mission Control Center',start_date:'2099-12-12',venue:'Pak China Friendship Center'});
+ context.k=k;run("withDataLock_(()=>{const sh=ensureEventsSheet_();const r=readObjects_(sh).find(x=>x.id===k.id);updateMeta_(sh,r._row,{match_status:'',suggested_group_id:'',review_reason:''});})");
+ h.props.delete('DUPLICATE_USAGE');h.props.set('AUDIENCE_CHECK','off');
+ context.geminiRequest_=(m,payload)=>{const list=JSON.parse(payload.contents[0].parts[0].text.split('\n').pop());return {text:JSON.stringify({pairs:list.map(x=>({ref:x.ref,relation:/Kehk/.test(x.incoming.title)?'same_event':'conflict',confidence:'high',reason:'r'}))})};};
+ const msg=run('runChecksNow()');assert.match(msg,/^Checks done/);
+ assert.equal(rows('Events').find(r=>r.id===k.id).group_id,g.group_id,'Merged after one click');}
+console.log('PASS: empty match_status and runChecksNow.');
