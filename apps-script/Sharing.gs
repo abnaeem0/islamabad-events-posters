@@ -77,7 +77,7 @@ function publicationProblem_(record,kind){
 function eligiblePublicRecords_(){
  const reviews=vrRows_(PIPE.REVIEW).filter(r=>!isPublicationReviewRow_(r)),blocked=new Set();reviews.forEach(r=>{if(r.group_id)blocked.add(String(r.group_id));if(r.suggested_group_id&&String(r.issue||'').indexOf(DUPES.REASON)!==0)blocked.add(String(r.suggested_group_id));});
  const inactive=new Set(vrRows_(PIPE.RAW).filter(r=>['research','trash','not_local'].includes(r.match_status)||r.status===CONFIG.STATUS.REJECTED).map(r=>String(r.group_id)));
- return vrRows_(PIPE.UPCOMING).filter(r=>!inactive.has(String(r.group_id))&&!blocked.has(String(r.group_id))&&!publicationProblem_(r,'event')&&!isPast_(r)).map(r=>({record:r,kind:'event'})).concat(vrRows_(PIPE.PLACES).filter(r=>!inactive.has(String(r.group_id))&&!blocked.has(String(r.group_id))&&!publicationProblem_(r,'place')).map(r=>({record:r,kind:'place'})));
+ return vrRows_(PIPE.UPCOMING).filter(r=>!inactive.has(String(r.group_id))&&!blocked.has(String(r.group_id))&&!publicationProblem_(r,'event')&&!isPast_(r)&&audienceAllows_(r,'event')).map(r=>({record:r,kind:'event'})).concat(vrRows_(PIPE.PLACES).filter(r=>!inactive.has(String(r.group_id))&&!blocked.has(String(r.group_id))&&!publicationProblem_(r,'place')&&audienceAllows_(r,'place')).map(r=>({record:r,kind:'place'})));
 }
 function publicationInputVersion_(record,kind){return digestKey_(JSON.stringify({facts:visualVersion_(record),raw:rawGroupVersion_(record.group_id),kind:kind}));}
 function preparedPublicAsset_(image,asset){

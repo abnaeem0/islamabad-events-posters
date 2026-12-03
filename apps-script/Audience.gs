@@ -1,19 +1,24 @@
 /**
- * Audience check, stage 1: WATCH ONLY (2026-11-26).
+ * Audience check (stage 1 watch: 2026-11-26; stage 2 act: 2026-12-03).
  * A cheap text-only Gemini call reads the saved text of each listing and judges whether it is useful to our
  * readers: people in Islamabad/Rawalpindi, visitors and residents alike. It answers local_relevance
  * (islamabad_rwp, trip_from_here, not_local), kind (event, thing_to_do, product, not_useful) and one
- * why_useful sentence.
- * The answers go to their own "Audience Check" tab. Nothing else reads that tab yet, so no listing is held,
- * moved or changed. would_hold = yes marks the listings stage 2 would send to Review instead of the website.
- * Switch off with Script Property AUDIENCE_CHECK = off.
- * Runs at the end of the 5-minute inbox run, only after every new screenshot has been extracted, so
- * extraction always comes first. Covers listings already on the site too (one time), newest first.
+ * why_useful sentence, into the "Audience Check" tab.
+ * Acting (Script Property AUDIENCE_CHECK unset or "on"):
+ *  - A listing first seen after the check was switched on waits off the website until it is judged (at most
+ *    12 hours; after that it goes live anyway, so a Gemini outage never hides everything).
+ *  - would_hold = yes (only high-confidence not_local or not_useful) -> moved to the private Research tab, off
+ *    the site, with Gemini's reason as the note. Never for a listing I approved or decided in Review.
+ *  - Unsure answers go live as today, with the usual missing-details note.
+ * AUDIENCE_CHECK = watch only records answers; = off stops it.
+ * Runs at the end of the 5-minute inbox run, after the duplicate check, only once every new screenshot is extracted.
  */
 const AUDIENCE={TAB:'Audience Check',VERSION:'audience-v1',DAILY_CALLS:30,CALLS_PER_RUN:2,BATCH:8,TEXT_CHARS:4000,
  HEADERS:['listing_id','group_id','title','venue','address','local_relevance','kind','why_useful','reason','confidence','would_hold','judged_at','prompt_version']};
 
-function audienceCheckEnabled_(){return String(PropertiesService.getScriptProperties().getProperty('AUDIENCE_CHECK')||'').toLowerCase()!=='off';}
+function audienceMode_(){const v=String(PropertiesService.getScriptProperties().getProperty('AUDIENCE_CHECK')||'').toLowerCase();return v==='off'||v==='watch'?v:'on';}
+function audienceCheckEnabled_(){return audienceMode_()!=='off';}
+const AUDIENCE_WAIT_MS=12*3600000;
 
 /** Called from processInbox. Never throws: a failure here must never affect the inbox. */
 function runAudienceCheckSafely_(deadline){
@@ -22,6 +27,7 @@ function runAudienceCheckSafely_(deadline){
 }
 
 function processAudienceCheck_(deadline){
+ if(audienceMode_()==='on')withDataLock_(function(){const p=PropertiesService.getScriptProperties();if(!p.getProperty('AUDIENCE_SINCE'))p.setProperty('AUDIENCE_SINCE',new Date().toISOString());});
  for(let call=0;call<AUDIENCE.CALLS_PER_RUN;call++){
   if(Date.now()>deadline-60000||geminiBusyUntil_()>Date.now())return;
   const batch=withDataLock_(function(){return audienceBatch_();});
@@ -106,4 +112,31 @@ function saveAudienceAnswers_(batch,answers){
  });
  if(rows.length)sh.getRange(sh.getLastRow()+1,1,rows.length,AUDIENCE.HEADERS.length).setValues(rows);
  optionalReadCache_={};
+ if(audienceMode_()==='on'){
+  const park=batch.filter(x=>known.has(x.listing_id)&&rows.some(r=>r[0]===x.listing_id&&r[AUDIENCE.HEADERS.indexOf('would_hold')]==='yes')&&!audienceProtected_(x.group_id,x.listing_type));
+  const notes={};rows.forEach(r=>{notes[r[0]]='Audience check: '+r[AUDIENCE.HEADERS.indexOf('local_relevance')]+' / '+r[AUDIENCE.HEADERS.indexOf('kind')]+' — '+r[AUDIENCE.HEADERS.indexOf('reason')];});
+  const already=new Set(readOptionalRows_(HOLDING.TAB).map(r=>String(r.group_id)));
+  const ids=park.map(x=>x.group_id).filter(id=>!already.has(id));
+  if(ids.length)parkResearchLocked_(ids,park.reduce((m,x)=>{m[x.group_id]=notes[x.listing_id];return m;},{}));
+ }
+}
+/** My own decisions win: an approved listing or one I linked, kept separate or edited is never moved. */
+function audienceProtected_(groupId,kind){
+ if(readOptionalRows_(PIPE.RAW).some(r=>String(r.group_id)===String(groupId)&&['manual','separate'].includes(r.match_status)))return true;
+ const record=readOptionalRows_(kind==='place'?PIPE.PLACES:PIPE.UPCOMING).find(r=>String(r.group_id)===String(groupId));
+ return !!(record&&approvalApplies_(record,kind));
+}
+/** Publishing gate, used by eligiblePublicRecords_. */
+function audienceAllows_(record,kind){
+ if(audienceMode_()!=='on')return true;
+ const id=(kind==='place'?'place:':'event:')+record.group_id;
+ const verdict=readOptionalRows_(AUDIENCE.TAB).filter(r=>String(r.listing_id)===id&&r.prompt_version===AUDIENCE.VERSION).pop();
+ if(verdict)return verdict.would_hold!=='yes'||audienceProtected_(record.group_id,kind);
+ const since=PropertiesService.getScriptProperties().getProperty('AUDIENCE_SINCE');if(!since)return true;
+ const seen=readOptionalRows_(PIPE.RAW).filter(r=>String(r.group_id)===String(record.group_id)).map(r=>new Date(r.processed_at).getTime()).filter(t=>!isNaN(t));
+ if(!seen.length)return true;
+ const first=Math.min.apply(null,seen);
+ if(first<new Date(since).getTime())return true;          // live before the check: judged later, never hidden while waiting
+ if(Date.now()-first>AUDIENCE_WAIT_MS)return true;          // never wait forever
+ return audienceProtected_(record.group_id,kind);           // new and not judged yet: wait, unless I already approved it
 }

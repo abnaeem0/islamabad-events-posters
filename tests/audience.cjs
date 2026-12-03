@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),{harness}=require('./harness.cjs');
 const h=harness(),{run,context,rows}=h;run('withDataLock_(setupPipeline_)');
+h.props.set('AUDIENCE_CHECK','watch');   // this file covers watch mode; tests/audience-act.cjs covers acting
 let n=0;
 function upload(event,pageText){context.f=h.file('aud-'+(++n),[n,40,41]);context.geminiRequest_=()=>({text:JSON.stringify({events:[Object.assign({listing_kind:'event',intake_route:'listing',confidence:'high',uncertain_fields:[]},event)],page_text:pageText})});run('processOneFile_(f)');}
 upload({title:'Make your own Matcha',start_date:'2099-12-05',venue:'Brewbar',address:'Gulberg, Lahore'},'Matcha workshop at Brewbar Gulberg Lahore');
@@ -43,7 +44,7 @@ assert(!rows('Audience Check').some(r=>r.title==='Quiz night'),'Missing answer l
 // Switch off, and daily cap.
 h.props.set('AUDIENCE_CHECK','off');let offCalls=0;context.geminiRequest_=()=>{offCalls++;return {text:'{"judgments":[]}'}};
 run('runAudienceCheckSafely_(Date.now()+200000)');assert.equal(offCalls,0,'AUDIENCE_CHECK=off stops it');
-h.props.delete('AUDIENCE_CHECK');
+h.props.set('AUDIENCE_CHECK','watch');
 h.props.set('AUDIENCE_USAGE',JSON.stringify({day:run("Utilities.formatDate(new Date(),'Asia/Karachi','yyyy-MM-dd')"),count:30}));
 run('runAudienceCheckSafely_(Date.now()+200000)');assert.equal(offCalls,0,'Daily cap stops it');
 console.log('PASS: audience check is watch-only, batched, uses saved text, judges once, holds only confident not-local/not-useful, fails safely, switch and daily cap.');

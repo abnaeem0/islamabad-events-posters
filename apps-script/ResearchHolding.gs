@@ -7,7 +7,7 @@ function holdingSnapshot_(id) {
   const place = vrRows_(PIPE.PLACES).find(r => String(r.group_id) === String(id));
   return {record: portableRecord_(record), place: portableRecord_(place), states: raw.map(r => ({id:String(r.id),status:r.status,match_status:r.match_status,review_reason:r.review_reason,suggested_group_id:r.suggested_group_id}))};
 }
-function parkResearchLocked_(ids) {
+function parkResearchLocked_(ids, notes) {
   const sh = table_(HOLDING.TAB,HOLDING.HEADERS), old = readObjects_(sh);
   const plans = ids.map(id => {
     if (old.some(r => String(r.group_id) === String(id))) throw new Error('Already in Research.');
@@ -16,7 +16,7 @@ function parkResearchLocked_(ids) {
     return {id:String(id), snapshot:snapshot, base:base};
   });
   plans.forEach(p => {
-    sh.appendRow([p.id,nativeEventCell_('title',p.base.title||''),'',p.base.original_image_url||'',new Date().toISOString(),JSON.stringify(p.snapshot)]);
+    sh.appendRow([p.id,nativeEventCell_('title',p.base.title||''),(notes&&notes[p.id])||'',p.base.original_image_url||'',new Date().toISOString(),JSON.stringify(p.snapshot)]);
     vrRows_(PIPE.RAW).filter(r => String(r.group_id) === p.id).forEach(r => vrUpdateRow_(PIPE.RAW,r._row,{match_status:'research',review_reason:'Parked for research',suggested_group_id:''}));
     const place = vrRows_(PIPE.PLACES).find(r => String(r.group_id) === p.id);
     if (place) table_(PIPE.PLACES,PIPE.PLACE_HEADERS).deleteRow(place._row);
