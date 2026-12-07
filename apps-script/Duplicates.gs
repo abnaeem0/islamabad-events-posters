@@ -148,18 +148,26 @@ function duplicateDecision_(source){
  * listings (same daily caps), rebuilds again so confident answers apply, and says what is left.
  */
 function runChecksNow(){
- const result=withJobLease_('inbox',function(){
-  const end=Date.now()+300000;
-  withDataLock_(refreshEventViews_);
-  if(duplicateCheckEnabled_())processDuplicateCheck_(end);
-  withDataLock_(refreshEventViews_);
-  if(audienceCheckEnabled_())processAudienceCheck_(end);
-  return withDataLock_(function(){
-   const pairs=duplicateBatch_().length,listings=audienceBatch_().length;
-   return 'Checks done. Still to judge: '+pairs+(pairs>=DUPES.BATCH?'+':'')+' duplicate pairs, '+listings+(listings>=AUDIENCE.BATCH?'+':'')+' listings (daily limits: '+DUPES.DAILY_CALLS+' and '+AUDIENCE.DAILY_CALLS+' calls). The 5-minute run continues the rest.';
-  });
- });
- const text=result&&result.skipped?'The inbox run is busy. Try again in a few minutes.':String(result);
+ // The 5-minute run can hold the Sheet for a minute or two while it rebuilds; wait for it instead of failing.
+ const busy=e=>/saving another change/.test(String(e&&e.message));
+ const patient=function(fn){for(let i=0;;i++){try{return fn();}catch(e){if(!busy(e)||i>=11)throw e;Utilities.sleep(10000);}}};
+ let result;
+ for(let i=0;i<12;i++){
+  result=patient(function(){return withJobLease_('inbox',function(){
+   const end=Date.now()+270000;
+   patient(function(){return withDataLock_(refreshEventViews_);});
+   if(duplicateCheckEnabled_())processDuplicateCheck_(end);
+   patient(function(){return withDataLock_(refreshEventViews_);});
+   if(audienceCheckEnabled_())processAudienceCheck_(end);
+   return patient(function(){return withDataLock_(function(){
+    const pairs=duplicateBatch_().length,listings=audienceBatch_().length;
+    return 'Checks done. Still to judge: '+pairs+(pairs>=DUPES.BATCH?'+':'')+' duplicate pairs, '+listings+(listings>=AUDIENCE.BATCH?'+':'')+' listings (daily limits: '+DUPES.DAILY_CALLS+' and '+AUDIENCE.DAILY_CALLS+' calls). The 5-minute run continues the rest.';
+   });});
+  });});
+  if(!(result&&result.skipped))break;
+  Utilities.sleep(10000);   // the 5-minute run is working: wait for it to finish
+ }
+ const text=result&&result.skipped?'The 5-minute run is still busy after 2 minutes. Try again shortly.':String(result);
  console.log(text);
  try{SpreadsheetApp.getActiveSpreadsheet().toast(text,'Events',10);}catch(e){}
  return text;

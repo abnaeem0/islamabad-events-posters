@@ -73,3 +73,9 @@ console.log('PASS: duplicate rule catches the live pairs, holds only the newer c
  const msg=run('runChecksNow()');assert.match(msg,/^Checks done/);
  assert.equal(rows('Events').find(r=>r.id===k.id).group_id,g.group_id,'Merged after one click');}
 console.log('PASS: empty match_status and runChecksNow.');
+// runChecksNow waits for a busy Sheet instead of failing.
+{let tries=0;const real=context.LockService.getScriptLock;context.LockService.getScriptLock=()=>{const l=real();return {tryLock:ms=>(++tries<3)?false:l.tryLock(ms),releaseLock:()=>l.releaseLock()};};
+ const sleep=context.Utilities.sleep;context.Utilities.sleep=()=>{};
+ context.geminiRequest_=()=>({text:'{"pairs":[]}'});assert.match(run('runChecksNow()'),/^Checks done/);
+ context.LockService.getScriptLock=real;context.Utilities.sleep=sleep;assert(tries>=3);}
+console.log('PASS: runChecksNow waits for a busy Sheet.');
