@@ -16,7 +16,19 @@
 const AUDIENCE={TAB:'Audience Check',VERSION:'audience-v1',DAILY_CALLS:30,CALLS_PER_RUN:2,BATCH:8,TEXT_CHARS:4000,
  HEADERS:['listing_id','group_id','title','venue','address','local_relevance','kind','why_useful','reason','confidence','would_hold','judged_at','prompt_version']};
 
-function audienceMode_(){const v=String(PropertiesService.getScriptProperties().getProperty('AUDIENCE_CHECK')||'').toLowerCase();return v==='off'||v==='watch'?v:'on';}
+let audienceCache_={src:null};
+/** Settings and tabs are read once per run, not once per listing. */
+function audienceState_(){
+ if(audienceCache_.src!==optionalReadCache_){
+  const props=PropertiesService.getScriptProperties(),v=String(props.getProperty('AUDIENCE_CHECK')||'').toLowerCase();
+  const verdicts={};readOptionalRows_(AUDIENCE.TAB).forEach(r=>{if(r.prompt_version===AUDIENCE.VERSION)verdicts[String(r.listing_id)]=r;});
+  const firstSeen={},decided=new Set();
+  readOptionalRows_(PIPE.RAW).forEach(r=>{const g=String(r.group_id||'');if(!g)return;const t=new Date(r.processed_at).getTime();if(!isNaN(t)&&(!firstSeen[g]||t<firstSeen[g]))firstSeen[g]=t;if(['manual','separate'].includes(r.match_status))decided.add(g);});
+  audienceCache_={src:optionalReadCache_,mode:v==='off'||v==='watch'?v:'on',since:props.getProperty('AUDIENCE_SINCE')||'',verdicts:verdicts,firstSeen:firstSeen,decided:decided};
+ }
+ return audienceCache_;
+}
+function audienceMode_(){return audienceState_().mode;}
 function audienceCheckEnabled_(){return audienceMode_()!=='off';}
 const AUDIENCE_WAIT_MS=12*3600000;
 
@@ -122,7 +134,7 @@ function saveAudienceAnswers_(batch,answers){
 }
 /** My own decisions win: an approved listing or one I linked, kept separate or edited is never moved. */
 function audienceProtected_(groupId,kind){
- if(readOptionalRows_(PIPE.RAW).some(r=>String(r.group_id)===String(groupId)&&['manual','separate'].includes(r.match_status)))return true;
+ if(audienceState_().decided.has(String(groupId)))return true;
  const record=readOptionalRows_(kind==='place'?PIPE.PLACES:PIPE.UPCOMING).find(r=>String(r.group_id)===String(groupId));
  return !!(record&&approvalApplies_(record,kind));
 }
@@ -130,12 +142,11 @@ function audienceProtected_(groupId,kind){
 function audienceAllows_(record,kind){
  if(audienceMode_()!=='on')return true;
  const id=(kind==='place'?'place:':'event:')+record.group_id;
- const verdict=readOptionalRows_(AUDIENCE.TAB).filter(r=>String(r.listing_id)===id&&r.prompt_version===AUDIENCE.VERSION).pop();
+ const state=audienceState_(),verdict=state.verdicts[id];
  if(verdict)return verdict.would_hold!=='yes'||audienceProtected_(record.group_id,kind);
- const since=PropertiesService.getScriptProperties().getProperty('AUDIENCE_SINCE');if(!since)return true;
- const seen=readOptionalRows_(PIPE.RAW).filter(r=>String(r.group_id)===String(record.group_id)).map(r=>new Date(r.processed_at).getTime()).filter(t=>!isNaN(t));
- if(!seen.length)return true;
- const first=Math.min.apply(null,seen);
+ if(!state.since)return true;
+ const first=state.firstSeen[String(record.group_id)];if(!first)return true;
+ const since=state.since;
  if(first<new Date(since).getTime())return true;          // live before the check: judged later, never hidden while waiting
  if(Date.now()-first>AUDIENCE_WAIT_MS)return true;          // never wait forever
  return audienceProtected_(record.group_id,kind);           // new and not judged yet: wait, unless I already approved it

@@ -225,7 +225,7 @@ function refreshEventViews_() {
       updateMeta_(sh,s._row,{group_id:gid,match_status:best&&best.match.type==='merge'?'auto':'new',review_reason:why,suggested_group_id:suggestion});
       s.group_id=gid;s.review_reason=why;s.suggested_group_id=suggestion;s.match_status=best&&best.match.type==='merge'?'auto':'new';
     }
-    else if(duplicateUndecided_(s)&&!s.suggested_group_id&&gid==='E_'+String(s.id)&&!groups[gid]&&!(byId[gid]&&approvalApplies_(byId[gid],'event'))){
+    else if(duplicateUndecided_(s)&&!s.suggested_group_id&&gid==='E_'+String(s.id)&&dateKey_(s.start_date)&&!isPast_(s)&&!groups[gid]&&!(byId[gid]&&approvalApplies_(byId[gid],'event'))){
       // Listings already live before the duplicate check: a newer copy of an earlier listing waits in Review.
       const dup=duplicateGroupFor_(s,groups,byId);
       if(dup){updateMeta_(sh,s._row,{review_reason:DUPES.REASON,suggested_group_id:dup});s.review_reason=DUPES.REASON;s.suggested_group_id=dup;}

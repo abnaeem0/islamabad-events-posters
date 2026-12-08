@@ -19,14 +19,24 @@ const DUPES={TAB:'Duplicate Check',VERSION:'dupes-v1',DAILY_CALLS:20,CALLS_PER_R
 
 /** Not yet decided by me or merged: older rows can have an empty match_status. */
 function duplicateUndecided_(r){return ['new',''].includes(String(r.match_status||''));}
-function duplicateCheckEnabled_(){return String(PropertiesService.getScriptProperties().getProperty('DUPLICATE_CHECK')||'').toLowerCase()!=='off';}
+/** Settings and saved answers are read once per run (2026-12-08: reading them per comparison made the rebuild exceed 6 minutes). */
+let duplicateCache_={src:null};
+function duplicateState_(){
+ if(duplicateCache_.src!==optionalReadCache_){
+  const verdicts={};readOptionalRows_(DUPES.TAB).forEach(r=>{if(r.prompt_version===DUPES.VERSION)verdicts[String(r.pair_id)]=r;});
+  duplicateCache_={src:optionalReadCache_,enabled:String(PropertiesService.getScriptProperties().getProperty('DUPLICATE_CHECK')||'').toLowerCase()!=='off',verdicts:verdicts};
+ }
+ return duplicateCache_;
+}
+function duplicateCheckEnabled_(){return duplicateState_().enabled;}
 function duplicateVenueKey_(x){return wordKey_(x).replace(/\bcentre\b/g,'center').replace(/\btheatre\b/g,'theater').replace(/\s+/g,'');}
 
 /** Rule only: same date, same venue, titles at least loosely alike. Never merges by itself. */
 function duplicateCandidate_(incoming,existing){
- if(!incoming||!existing||!duplicateCheckEnabled_())return false;
+ if(!incoming||!existing)return false;
+ const d=dateKey_(incoming.start_date);if(!d||d!==dateKey_(existing.start_date))return false;   // cheapest test first
+ if(!duplicateCheckEnabled_())return false;
  if(incoming.original_image_file_id&&incoming.original_image_file_id===existing.original_image_file_id)return false;
- const d=dateKey_(incoming.start_date);if(!d||d!==dateKey_(existing.start_date))return false;
  const va=duplicateVenueKey_(incoming.venue),vb=duplicateVenueKey_(existing.venue);
  if(!va||!vb||(va!==vb&&titleSimilarity_(incoming.venue,existing.venue)<0.85))return false;
  const ta=wordKey_(incoming.title),tb=wordKey_(existing.title);if(!ta||!tb)return false;
@@ -47,8 +57,7 @@ function duplicateGroupFor_(s,groups,byId){
 function duplicatePairId_(sourceId,groupId){return String(sourceId)+'>'+String(groupId);}
 /** Latest saved answer for a pair, or null. */
 function duplicateVerdict_(sourceId,groupId){
- const id=duplicatePairId_(sourceId,groupId),rows=readOptionalRows_(DUPES.TAB).filter(r=>String(r.pair_id)===id&&r.prompt_version===DUPES.VERSION);
- return rows.length?rows[rows.length-1]:null;
+ return duplicateState_().verdicts[duplicatePairId_(sourceId,groupId)]||null;
 }
 
 function runDuplicateCheckSafely_(deadline){
@@ -154,7 +163,7 @@ function runChecksNow(){
  let result;
  for(let i=0;i<12;i++){
   result=patient(function(){return withJobLease_('inbox',function(){
-   const end=Date.now()+270000;
+   const end=Date.now()+200000;   // leaves room for two rebuilds inside the 6-minute limit
    patient(function(){return withDataLock_(refreshEventViews_);});
    if(duplicateCheckEnabled_())processDuplicateCheck_(end);
    patient(function(){return withDataLock_(refreshEventViews_);});
