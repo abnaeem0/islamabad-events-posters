@@ -12,7 +12,7 @@ function githubManifest_(){
   // Accounts each listing's screenshots credit as the maker, gathered from all its rows (2026-11-21).
   raw.forEach(r=>{const list=companionClues_(r).credited_accounts;if(Array.isArray(list)&&list.length){const g=String(r.group_id);credited[g]=credited[g]||[];list.forEach(h=>{if(!credited[g].includes(h))credited[g].push(h);});}});
   const blocked=new Set(raw.filter(r=>r.status===CONFIG.STATUS.REJECTED||['research','trash','not_local','place'].includes(r.match_status)).map(r=>String(r.group_id)));
-  const reviews=vrRows_(PIPE.REVIEW).filter(r=>!isPublicationReviewRow_(r));reviews.forEach(r=>{blocked.add(String(r.group_id));if(r.suggested_group_id)blocked.add(String(r.suggested_group_id));});
+  const reviews=vrRows_(PIPE.REVIEW).filter(r=>!isPublicationReviewRow_(r));reviews.forEach(r=>{blocked.add(String(r.group_id));if(r.suggested_group_id&&String(r.issue||'').indexOf(DUPES.REASON)!==0)blocked.add(String(r.suggested_group_id));});
   visualEventRows_().filter(r=>isPast_(r)&&!blocked.has(String(r.group_id))&&!publicationProblem_(r,'event')).forEach(r=>{if(!seen.has('event:'+r.group_id))all.push({record:r,kind:'event'});});
   // Events missing only a date or venue go to the site's "Help us complete" section (NeedsDetails.gs).
   needsDetailsRecords_().forEach(x=>{if(!seen.has('event:'+x.record.group_id)){seen.add('event:'+x.record.group_id);all.push({record:x.record,kind:'event',needs:x.needs});}});

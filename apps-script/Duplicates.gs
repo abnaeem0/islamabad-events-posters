@@ -42,17 +42,23 @@ function duplicateCandidate_(incoming,existing){
  const ta=wordKey_(incoming.title),tb=wordKey_(existing.title);if(!ta||!tb)return false;
  return titleSimilarity_(ta,tb)>=0.4||ta.indexOf(tb)>=0||tb.indexOf(ta)>=0;
 }
-/** First earlier listing this source may duplicate, skipping pairs Gemini confidently called different. */
+/**
+ * The CLOSEST earlier listing this source may duplicate (most similar title), skipping pairs Gemini confidently
+ * called different. 2026-12-08: it used to take the first match, so "The Fawn Press Cake Picnic" was compared with
+ * "Call For Vendors - Cake Picnic" instead of "Cake Picnic".
+ */
 function duplicateGroupFor_(s,groups,byId){
  if(!duplicateCheckEnabled_())return '';
- const keys=Object.keys(groups).filter(k=>k!==String(s.group_id));
- for(const key of keys){
+ let best='',score=-1;
+ Object.keys(groups).forEach(key=>{
+  if(key===String(s.group_id))return;
   const candidate=byId[key]||groups[key][0];
-  if(!duplicateCandidate_(s,candidate))continue;
-  const v=duplicateVerdict_(s.id,key);if(v&&v.relation==='different'&&v.confidence==='high')continue;
-  return key;
- }
- return '';
+  if(!duplicateCandidate_(s,candidate))return;
+  const v=duplicateVerdict_(s.id,key);if(v&&v.relation==='different'&&v.confidence==='high')return;
+  const sim=titleSimilarity_(wordKey_(s.title),wordKey_(candidate.title));
+  if(sim>score){score=sim;best=key;}
+ });
+ return best;
 }
 function duplicatePairId_(sourceId,groupId){return String(sourceId)+'>'+String(groupId);}
 /** Latest saved answer for a pair, or null. */

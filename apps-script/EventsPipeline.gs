@@ -277,7 +277,8 @@ function refreshEventViews_() {
       if(missing.length && !why)why='Missing '+missing.join(', ');
       const uncertainty=blank_(p.uncertain_fields);
       if(!why && (p.confidence==='low'||(uncertainty && uncertainty!=='[]')) && ['manual','separate','companion'].indexOf(p.match_status)<0)why='Uncertain extraction: '+(uncertainty||'low confidence');
-      if(why && p===parts[0])holdNew=true;
+      // An undecided "Possible duplicate" no longer hides a listing once its date has passed (nobody reviews past items).
+      if(why && p===parts[0] && !(isPast_(p) && why.indexOf(DUPES.REASON)===0))holdNew=true;
       if(why && !isPast_(p) && (['separate','manual','companion'].indexOf(p.match_status)<0 || (p===parts[0]&&p.match_status==='companion'&&/^Missing /.test(why))))
         review.push(reviewItem_(p,gid,p.suggested_group_id,why,canonical,groups,byId));
     });

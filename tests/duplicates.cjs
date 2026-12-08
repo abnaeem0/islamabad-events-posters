@@ -79,3 +79,12 @@ console.log('PASS: empty match_status and runChecksNow.');
  context.geminiRequest_=()=>({text:'{"pairs":[]}'});assert.match(run('runChecksNow()'),/^Checks done/);
  context.LockService.getScriptLock=real;context.Utilities.sleep=sleep;assert(tries>=3);}
 console.log('PASS: runChecksNow waits for a busy Sheet.');
+// The closest listing is chosen, not the first; a past possible duplicate is not hidden for ever.
+{const vendors=upload({title:'Call For Vendors - Picnic Fair',start_date:'2099-12-20',venue:'Popo Ground'});
+ const main=upload({title:'Picnic Fair',start_date:'2099-12-20',venue:'Popo Ground'});
+ const copy=upload({title:'The Fawn Press Picnic Fair',start_date:'2099-12-20',venue:'Popo Ground'});
+ const r=rows('Events').find(x=>x.id===copy.id);assert.equal(r.suggested_group_id,main.group_id,'Closest title wins over the vendor call');
+ context.copy=copy;run("withDataLock_(()=>{const sh=ensureEventsSheet_();readObjects_(sh).filter(x=>[copy.id].includes(x.id)).forEach(x=>sh.getRange(x._row,CONFIG.HEADERS.indexOf('start_date')+1).setValue('2001-01-01'));refreshEventViews_();})");
+ const rec=rows('Event Records').concat(rows('Upcoming Events')).find(x=>x.group_id===copy.group_id);
+ assert(rec&&rec.publication_status==='ready','A past possible duplicate is no longer held');}
+console.log('PASS: closest match and past duplicates.');
