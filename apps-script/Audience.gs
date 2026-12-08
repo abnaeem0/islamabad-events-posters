@@ -34,6 +34,7 @@ const AUDIENCE_WAIT_MS=12*3600000;
 
 /** Called from processInbox. Never throws: a failure here must never affect the inbox. */
 function runAudienceCheckSafely_(deadline){
+ audienceCache_={src:null};   // fresh settings for each run
  try{if(audienceCheckEnabled_())processAudienceCheck_(deadline);}
  catch(e){console.warn('Audience check skipped: '+e.message);}
 }

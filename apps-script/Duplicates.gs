@@ -61,6 +61,7 @@ function duplicateVerdict_(sourceId,groupId){
 }
 
 function runDuplicateCheckSafely_(deadline){
+ duplicateCache_={src:null};   // fresh settings for each run
  try{
   if(!duplicateCheckEnabled_())return;
   // Once after this check is first deployed: rebuild, so listings already live are checked too (backfill).
